@@ -411,13 +411,77 @@ function mostrarOclusor() {
 }
 
 // ---------------------------------------------------------------------------
-// 10. TOQUE EN LA PANTALLA: ocultar/mostrar el recuadro (para grabar el reel)
+// 10. TOQUE EN LA PANTALLA: cambiar de "modo" (para grabar y sacar fotos)
 // ---------------------------------------------------------------------------
-// No usamos el clic del botón "Encender cámara": ese ya se quitó de la página.
+// (v6) Cada toque pasa al siguiente modo, en ciclo:
+//   1. recuadro  → se ve el texto con fps y calibración
+//   2. foto      → se ve solo el obturador
+//   3. limpio    → no se ve nada (para grabar la pantalla del celular)
+const obturador = document.getElementById('obturador');
+const destello = document.getElementById('destello');
+let modo = 0; // 0 recuadro · 1 foto · 2 limpio
+
 window.addEventListener('pointerup', (e) => {
-  if (boton.isConnected) return; // la cámara aún no arranca: el texto de ayuda se queda
-  hud.hidden = !hud.hidden;
+  if (boton.isConnected) return;       // la cámara aún no arranca: el texto de ayuda se queda
+  if (e.target === obturador) return;  // tocar el obturador saca foto, no cambia de modo
+  modo = (modo + 1) % 3;
+  hud.hidden = modo !== 0;
+  obturador.hidden = modo !== 1;
 });
+
+// ---------------------------------------------------------------------------
+// 11. FOTO: juntar las dos capas en una sola imagen
+// ---------------------------------------------------------------------------
+// En pantalla, video y lentes son dos capas separadas (como en un compositor).
+// Para la foto hay que "aplanarlas": dibujar el video y encima el canvas 3D en
+// un canvas 2D nuevo, igual que hacer un Merge/Flatten de capas.
+obturador.addEventListener('click', tomarFoto);
+
+function tomarFoto() {
+  // El canvas de WebGL se borra apenas se muestra en pantalla, así que lo
+  // volvemos a dibujar AHORA y lo copiamos en el mismo instante.
+  renderer.render(escena, camara);
+  const lienzo3D = renderer.domElement;
+  const W = lienzo3D.width, H = lienzo3D.height; // píxeles reales (con pixelRatio)
+
+  const foto = document.createElement('canvas');
+  foto.width = W; foto.height = H;
+  const ctx = foto.getContext('2d');
+
+  // Espejo, igual que en pantalla: invertimos el eje X de todo el lienzo.
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+
+  // El video se recorta como "object-fit: cover": escalar hasta cubrir y centrar.
+  const escala = Math.max(W / video.videoWidth, H / video.videoHeight);
+  const vw = video.videoWidth * escala, vh = video.videoHeight * escala;
+  ctx.drawImage(video, (W - vw) / 2, (H - vh) / 2, vw, vh); // capa de abajo: cámara
+  ctx.drawImage(lienzo3D, 0, 0, W, H);                       // capa de arriba: lentes
+
+  // Destello: feedback de que se disparó.
+  destello.style.transition = 'none'; destello.style.opacity = '0.8';
+  requestAnimationFrame(() => { destello.style.transition = ''; destello.style.opacity = '0'; });
+
+  // Convertir a archivo JPG (calidad 0.92). Lo hacemos sin esperas (sin await)
+  // para que el iPhone siga considerando que viene del toque del usuario:
+  // Safari solo abre el menú de compartir si es respuesta directa a un toque.
+  const datos = foto.toDataURL('image/jpeg', 0.92);
+  const bytes = Uint8Array.from(atob(datos.split(',')[1]), (c) => c.charCodeAt(0));
+  const nombre = `lab01-lentes-${Date.now()}.jpg`;
+  const archivo = new File([bytes], nombre, { type: 'image/jpeg' });
+
+  // iPhone: menú de compartir → "Guardar imagen" la manda a Fotos.
+  // Android y laptop: se descarga (en Android queda en Descargas / Galería).
+  const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (esIOS && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    navigator.share({ files: [archivo] }).catch(() => {}); // cancelar no es error
+  } else {
+    const enlace = document.createElement('a');
+    enlace.href = datos;
+    enlace.download = nombre;
+    enlace.click();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 8. TAMAÑO: que lo 3D se recorte igual que el video
