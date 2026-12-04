@@ -89,13 +89,28 @@ const camara = new THREE.PerspectiveCamera(FOV_MEDIAPIPE, 1, 1, 1000);
 // borrosas, para materiales más o menos rugosos.
 const GRIS_DOMO = 0.55; // 0 = abajo negro (más contraste) · 1 = todo blanco (más plano)
 
+// (v4) SOFTBOXES: el domo parejo dejaba los lentes "planos", sin brillos que
+// marquen la forma. Pintamos zonas MÁS brillantes que el blanco (valores > 1,
+// como un HDRI con luces reales) en tres lugares, igual que en un set de
+// fotografía de producto:
+//  - frente-arriba: la luz principal (key) → brillo largo en la luna
+//  - techo: un panel cenital → brillo en el borde de arriba de la montura
+//  - lado derecho: una franja (rim) → separa el perfil de la patilla
+// Están en el mundo (no en la cabeza): al girar la cabeza, el brillo corre
+// por la superficie, que es lo que hace que se lea como metal o vidrio real.
+const SOFTBOX = { key: 1.8, techo: 1.5, rim: 1.2 };
+
 function crearDomoEstudio() {
-  const domo = new THREE.SphereGeometry(10, 32, 16);
+  const domo = new THREE.SphereGeometry(10, 64, 32); // más caras = bordes de softbox más limpios
   const pos = domo.attributes.position;
   const colores = [];
   for (let i = 0; i < pos.count; i++) {
-    const altura = pos.getY(i) / 10;   // -1 abajo … 1 arriba
-    const v = GRIS_DOMO + (1 - GRIS_DOMO) * Math.max(0, altura);
+    // Dirección del punto del domo (de -1 a 1 en cada eje). +Z = hacia la cámara.
+    const x = pos.getX(i) / 10, y = pos.getY(i) / 10, z = pos.getZ(i) / 10;
+    let v = GRIS_DOMO + (1 - GRIS_DOMO) * Math.max(0, y); // degradado base
+    if (z > 0.75 && y > 0.0 && y < 0.4 && Math.abs(x) < 0.45) v += SOFTBOX.key;
+    if (y > 0.85) v += SOFTBOX.techo;
+    if (x > 0.8 && Math.abs(y) < 0.3) v += SOFTBOX.rim;
     colores.push(v, v, v);             // un color por vértice (como Vertex Paint)
   }
   domo.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
@@ -111,10 +126,17 @@ escena.environment = pmrem.fromScene(crearDomoEstudio(), 0.02).texture;
 // Ojo: environment ilumina y da reflejos, pero NO se ve de fondo (el fondo
 // sigue transparente porque no tocamos escena.background).
 
-// Una luz direccional suave de arriba para el brillo del borde superior.
-const sol = new THREE.DirectionalLight(0xffffff, 1.0);
-sol.position.set(20, 40, 60); // arriba y adelante de la cara (en cm)
-escena.add(sol);
+// (v4) SOMBRAS. El renderer necesita que se le active el "shadow map": una
+// imagen que la luz "ve" para saber qué tapa a qué (como el Shadow de una
+// lámpara Sun en Eevee). PCF + shadow.radius = bordes suaves.
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+// La luz que proyecta la sombra. La creamos en la sección 4, como HIJA de la
+// cabeza: así la sombra cae siempre igual sobre la cara (arriba-adelante),
+// como un aro de luz que viaja contigo, y su "cámara de sombra" encuadra
+// siempre la cabeza.
+let sol = null;
 
 // ---------------------------------------------------------------------------
 // 4. JERARQUÍA: cabeza (padre) → lentes (hijo)
@@ -157,6 +179,37 @@ oclusor.scale.fromArray(OCLUSOR.radios);           // estirarla = escalar en X/Y
 oclusor.renderOrder = -1;
 cabeza.add(oclusor);
 
+// ---------------------------------------------------------------------------
+// 4c. SOMBRA DE LA MONTURA SOBRE LA CARA
+// ---------------------------------------------------------------------------
+// El oclusor es invisible, así que no puede "mostrar" una sombra. Usamos una
+// copia apenas más grande (1 %) con ShadowMaterial: un material que es
+// transparente EXCEPTO donde le cae sombra. Es el "Shadow Catcher" de Blender:
+// un objeto invisible que solo muestra las sombras, para componer sobre video.
+const SOMBRA = { opacidad: 0.3, tamanoMapa: 512 }; // 512 px: liviano para el celular
+
+const atrapaSombra = new THREE.Mesh(
+  oclusor.geometry,                                  // misma esfera (no duplica memoria)
+  new THREE.ShadowMaterial({ opacity: SOMBRA.opacidad, depthWrite: false }),
+);
+atrapaSombra.position.copy(oclusor.position);
+atrapaSombra.scale.copy(oclusor.scale).multiplyScalar(1.01); // 1 % afuera: evita parpadeo (z-fighting)
+atrapaSombra.receiveShadow = true;
+cabeza.add(atrapaSombra);
+
+// Luz direccional hija de la cabeza: arriba y un poco adelante de la frente.
+sol = new THREE.DirectionalLight(0xffffff, 1.0);
+sol.position.set(4, 14, 40); // casi de frente (~20° arriba): sombra pegada bajo la montura
+sol.target.position.set(0, 2, 0);   // apunta al centro de la cara
+cabeza.add(sol, sol.target);
+sol.castShadow = true;
+sol.shadow.mapSize.set(SOMBRA.tamanoMapa, SOMBRA.tamanoMapa);
+// La "cámara de sombra" es ortográfica: un cubo alrededor de la cabeza (cm).
+// Cuanto más chico, más definida la sombra con el mismo tamaño de mapa.
+Object.assign(sol.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 5, far: 70 });
+sol.shadow.bias = -0.002;            // evita "acné" (rayitas de sombra sobre sí misma)
+sol.shadow.radius = 4;               // suavidad del borde
+
 let lentes = null;
 new GLTFLoader().load(RUTA_LENTES, (gltf) => {
   const modelo = gltf.scene;
@@ -178,6 +231,12 @@ new GLTFLoader().load(RUTA_LENTES, (gltf) => {
   lentes.add(modelo);
   lentes.position.copy(ANCLA);       // y pone ese puente sobre el punto entre los ojos
   cabeza.add(lentes);
+
+  // (v4) Qué piezas proyectan sombra: todas menos la luna. La luna es vidrio
+  // teñido; con sombra "llena" oscurecería los ojos como si fuera opaca.
+  modelo.traverse((o) => {
+    if (o.isMesh) o.castShadow = o.material.name !== 'vidrio';
+  });
 
   console.log('Lentes cargados. Centro del puente (cm):', centroPuente);
 }, undefined, (e) => { hud.textContent = 'No cargó lentes.glb (ver consola)'; console.error(e); });
@@ -238,7 +297,7 @@ let ultimoTiempoVideo = -1;
 // nueva, nos acercamos a ella una fracción en cada vuelta, como un keyframe con
 // ease. Más SUAVIDAD = sigue más pegado pero tiembla más; menos = más suave
 // pero con un poco de retraso al mover la cabeza rápido.
-const SUAVIDAD = 25;
+const SUAVIDAD = 45; // (v4) era 25: en Android los lentes quedaban atrás al mover rápido
 // Objetos reutilizables (crearlos dentro del loop causa tirones: ver receta).
 const matrizObjetivo = new THREE.Matrix4();
 const posObjetivo = new THREE.Vector3();
