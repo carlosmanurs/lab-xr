@@ -72,10 +72,47 @@ const escena = new THREE.Scene(); // sin background: transparente
 const camara = new THREE.PerspectiveCamera(FOV_MEDIAPIPE, 1, 1, 1000);
 
 // ---------------------------------------------------------------------------
-// 3. LUCES (suaves, de frente, para que la montura no se vea negra)
+// 3. LUCES + ENTORNO (lo que reflejan los metales)
 // ---------------------------------------------------------------------------
-escena.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.0));
-const sol = new THREE.DirectionalLight(0xffffff, 1.5);
+// Los materiales del .glb (montura, luna, aro) son METÁLICOS: en glTF, si no
+// se indica "metallic", vale 1. Un metal no tiene color propio: se ve por lo
+// que REFLEJA. Sin nada alrededor, refleja negro (como un material metálico en
+// Blender con el World en negro). En la fase 2, model-viewer ponía una luz de
+// estudio (environment-image="neutral"); aquí hacemos lo mismo a mano.
+//
+// Hacemos un "domo de estudio" en código (no se descarga nada): una esfera
+// vista desde dentro, clara arriba y gris abajo, como un HDRI de estudio
+// neutro en el World de Blender. (Probamos RoomEnvironment, el estudio que
+// trae Three.js, pero de frente la luna reflejaba sus paredes oscuras y se
+// veía verde petróleo en vez de celeste.)
+// PMREMGenerator convierte ese domo en un mapa de reflejos con versiones
+// borrosas, para materiales más o menos rugosos.
+const GRIS_DOMO = 0.55; // 0 = abajo negro (más contraste) · 1 = todo blanco (más plano)
+
+function crearDomoEstudio() {
+  const domo = new THREE.SphereGeometry(10, 32, 16);
+  const pos = domo.attributes.position;
+  const colores = [];
+  for (let i = 0; i < pos.count; i++) {
+    const altura = pos.getY(i) / 10;   // -1 abajo … 1 arriba
+    const v = GRIS_DOMO + (1 - GRIS_DOMO) * Math.max(0, altura);
+    colores.push(v, v, v);             // un color por vértice (como Vertex Paint)
+  }
+  domo.setAttribute('color', new THREE.Float32BufferAttribute(colores, 3));
+  const estudio = new THREE.Scene();
+  estudio.add(new THREE.Mesh(domo, new THREE.MeshBasicMaterial({
+    side: THREE.BackSide,  // ver la esfera desde DENTRO (normales invertidas)
+    vertexColors: true,
+  })));
+  return estudio;
+}
+const pmrem = new THREE.PMREMGenerator(renderer);
+escena.environment = pmrem.fromScene(crearDomoEstudio(), 0.02).texture;
+// Ojo: environment ilumina y da reflejos, pero NO se ve de fondo (el fondo
+// sigue transparente porque no tocamos escena.background).
+
+// Una luz direccional suave de arriba para el brillo del borde superior.
+const sol = new THREE.DirectionalLight(0xffffff, 1.0);
 sol.position.set(20, 40, 60); // arriba y adelante de la cara (en cm)
 escena.add(sol);
 
