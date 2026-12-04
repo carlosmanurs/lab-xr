@@ -85,10 +85,40 @@ escena.add(sol);
 // "cabeza" es un Group vacío, como un Empty de Blender. Cada fotograma le
 // ponemos el transform que da MediaPipe. matrixAutoUpdate = false le dice a
 // Three.js: "no calcules tú la matriz desde position/rotation; yo te la doy".
+//
+// (v2) Ahora SÍ dejamos que Three.js arme la matriz: en vez de pegar la de
+// MediaPipe tal cual, la "suavizamos" (sección 7) y escribimos position,
+// quaternion y scale, como keyframes que se acercan al objetivo.
 const cabeza = new THREE.Group();
-cabeza.matrixAutoUpdate = false;
 cabeza.visible = false; // oculta hasta que haya una cara
 escena.add(cabeza);
+
+// ---------------------------------------------------------------------------
+// 4b. OCLUSOR: una cabeza invisible que tapa lo que queda detrás
+// ---------------------------------------------------------------------------
+// Problema: la cara del video es solo una imagen plana; Three.js no sabe que
+// hay una cabeza ahí, así que dibuja las patillas "a través" de ella.
+// Solución: un elipsoide (esfera estirada) del tamaño de una cabeza, hijo de
+// `cabeza`, que NO pinta color (colorWrite: false) pero SÍ escribe profundidad.
+// Resultado: es invisible, pero todo lo que quede detrás de él no se dibuja.
+// Es el "Holdout" de Blender: un objeto que hace un hueco en el render.
+//
+// renderOrder = -1 → se dibuja ANTES que los lentes, para que su profundidad
+// ya esté escrita cuando lleguen las patillas.
+//
+// Medidas en cm, en el espacio de la cara de MediaPipe (ojos en y≈2.7, z≈3.2;
+// orejas en x≈±7.7). El frente del elipsoide queda en z≈3.5, detrás de la luna,
+// para no comerse los lentes; los lados en x≈±7.3, por dentro de las patillas.
+const OCLUSOR = { centro: [0, 2, -4.5], radios: [7.3, 11, 8] };
+
+const oclusor = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 32, 16),            // esfera de radio 1 y 32x16 caras: barata
+  new THREE.MeshBasicMaterial({ colorWrite: false }),
+);
+oclusor.position.fromArray(OCLUSOR.centro);
+oclusor.scale.fromArray(OCLUSOR.radios);           // estirarla = escalar en X/Y/Z como en Blender
+oclusor.renderOrder = -1;
+cabeza.add(oclusor);
 
 let lentes = null;
 new GLTFLoader().load(RUTA_LENTES, (gltf) => {
@@ -166,6 +196,19 @@ boton.addEventListener('click', async () => {
 const reloj = new THREE.Clock();
 let ultimoTiempoVideo = -1;
 
+// SUAVIZADO. MediaPipe da una pose un poquito distinta en cada fotograma aunque
+// no te muevas (ruido), y los lentes "tiemblan". En vez de saltar a la pose
+// nueva, nos acercamos a ella una fracción en cada vuelta, como un keyframe con
+// ease. Más SUAVIDAD = sigue más pegado pero tiembla más; menos = más suave
+// pero con un poco de retraso al mover la cabeza rápido.
+const SUAVIDAD = 25;
+// Objetos reutilizables (crearlos dentro del loop causa tirones: ver receta).
+const matrizObjetivo = new THREE.Matrix4();
+const posObjetivo = new THREE.Vector3();
+const rotObjetivo = new THREE.Quaternion();
+const escObjetivo = new THREE.Vector3();
+let habiaCara = false;
+
 function loop() {
   requestAnimationFrame(loop);
   const delta = reloj.getDelta();
@@ -182,11 +225,32 @@ function loop() {
       // La matriz 4x4 trae posición + rotación (+ escala) de la cabeza en un
       // solo paquete: son los 16 números que Blender te muestra en el panel N
       // como Location/Rotation/Scale, pero empaquetados. fromArray los copia.
-      cabeza.matrix.fromArray(matrices[0].data);
+      // decompose = separar el paquete en Location, Rotation y Scale.
+      matrizObjetivo.fromArray(matrices[0].data);
+      matrizObjetivo.decompose(posObjetivo, rotObjetivo, escObjetivo);
+      if (!habiaCara) {
+        // La cara recién aparece: saltamos directo (si no, los lentes
+        // "volarían" desde donde se quedaron la última vez).
+        cabeza.position.copy(posObjetivo);
+        cabeza.quaternion.copy(rotObjetivo);
+        cabeza.scale.copy(escObjetivo);
+      }
+      habiaCara = true;
       cabeza.visible = true;
     } else {
+      habiaCara = false;
       cabeza.visible = false; // sin cara → escondemos los lentes
     }
+  }
+
+  // Acercarse al objetivo. k depende de delta: así suaviza igual a 25 o a 60 fps.
+  // lerp = mezclar posiciones; slerp = mezclar rotaciones (como interpolar
+  // keyframes de rotación en Blender, sin que el giro dé vueltas raras).
+  if (habiaCara) {
+    const k = 1 - Math.exp(-SUAVIDAD * delta);
+    cabeza.position.lerp(posObjetivo, k);
+    cabeza.quaternion.slerp(rotObjetivo, k);
+    cabeza.scale.lerp(escObjetivo, k);
   }
 
   // Aplicar la calibración a los lentes (hijos de la cabeza): offset LOCAL,
@@ -225,10 +289,29 @@ window.addEventListener('keydown', (e) => {
     case 'f': case 'F': AJUSTE.inclinacion -= 1; break;
     case '+': AJUSTE.escala += 0.01; break;
     case '-': AJUSTE.escala -= 0.01; break;
+    case 'o': case 'O': mostrarOclusor(); break; // ver el oclusor para revisarlo
     default: return;
   }
   AJUSTE.y = +AJUSTE.y.toFixed(1); AJUSTE.z = +AJUSTE.z.toFixed(1); // evitar 0.30000004
   loop.ultimo = -1; // refrescar el HUD ya
+});
+
+// Tecla O: mostrar el oclusor como malla de alambre (wireframe) para ver si
+// tapa lo que debe. Otra vez O: vuelve a ser invisible.
+function mostrarOclusor() {
+  const m = oclusor.material;
+  m.colorWrite = !m.colorWrite;
+  m.wireframe = m.colorWrite;
+  m.color.set(0xff3366);
+}
+
+// ---------------------------------------------------------------------------
+// 10. TOQUE EN LA PANTALLA: ocultar/mostrar el recuadro (para grabar el reel)
+// ---------------------------------------------------------------------------
+// No usamos el clic del botón "Encender cámara": ese ya se quitó de la página.
+window.addEventListener('pointerup', (e) => {
+  if (boton.isConnected) return; // la cámara aún no arranca: el texto de ayuda se queda
+  hud.hidden = !hud.hidden;
 });
 
 // ---------------------------------------------------------------------------
@@ -259,4 +342,4 @@ window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
 
 // Para depurar desde la consola (F12): lab.lentes.position.z += 0.5, etc.
-window.lab = { escena, camara, cabeza, get lentes() { return lentes; } };
+window.lab = { escena, camara, cabeza, oclusor, renderer, get lentes() { return lentes; } };
