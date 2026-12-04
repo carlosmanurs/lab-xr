@@ -129,7 +129,16 @@ escena.environment = pmrem.fromScene(crearDomoEstudio(), 0.02).texture;
 // (v4) SOMBRAS. El renderer necesita que se le active el "shadow map": una
 // imagen que la luz "ve" para saber qué tapa a qué (como el Shadow de una
 // lámpara Sun en Eevee). PCF + shadow.radius = bordes suaves.
-renderer.shadowMap.enabled = true;
+//
+// (v5) APAGADA por decisión de Carlos: la sombra cae sobre el elipsoide, que
+// no tiene la forma de la cara (en los cachetes queda ~2 cm más hundido), así
+// que aparecía corrida hacia abajo y despegada de los lentes. Bien hecha, la
+// sombra debe caer sobre la malla real de la cara → se retoma en la fase 3
+// (Lens Studio trae la malla de cara). Para volver a probarla: true.
+// El volumen de la montura y la luna NO depende de esto: viene del sombreado
+// de los materiales con el domo y los softboxes.
+const SOMBRA_ACTIVA = false;
+renderer.shadowMap.enabled = SOMBRA_ACTIVA;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
 // La luz que proyecta la sombra. La creamos en la sección 4, como HIJA de la
@@ -195,14 +204,14 @@ const atrapaSombra = new THREE.Mesh(
 atrapaSombra.position.copy(oclusor.position);
 atrapaSombra.scale.copy(oclusor.scale).multiplyScalar(1.01); // 1 % afuera: evita parpadeo (z-fighting)
 atrapaSombra.receiveShadow = true;
-cabeza.add(atrapaSombra);
+if (SOMBRA_ACTIVA) cabeza.add(atrapaSombra); // apagada: ni se agrega a la escena
 
 // Luz direccional hija de la cabeza: arriba y un poco adelante de la frente.
 sol = new THREE.DirectionalLight(0xffffff, 1.0);
 sol.position.set(4, 14, 40); // casi de frente (~20° arriba): sombra pegada bajo la montura
 sol.target.position.set(0, 2, 0);   // apunta al centro de la cara
 cabeza.add(sol, sol.target);
-sol.castShadow = true;
+sol.castShadow = SOMBRA_ACTIVA; // la luz sigue iluminando aunque no proyecte sombra
 sol.shadow.mapSize.set(SOMBRA.tamanoMapa, SOMBRA.tamanoMapa);
 // La "cámara de sombra" es ortográfica: un cubo alrededor de la cabeza (cm).
 // Cuanto más chico, más definida la sombra con el mismo tamaño de mapa.
