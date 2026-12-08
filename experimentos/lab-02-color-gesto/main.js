@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import { crearDetectorCabeza, AJUSTES_GESTO } from './gesto.js?v=3';
+import { crearDetectorCabeza, AJUSTES_GESTO } from './gesto.js?v=4';
 
 // ---------------------------------------------------------------------------
 // 0. CONFIGURACIÓN

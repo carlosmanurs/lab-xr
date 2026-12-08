@@ -36,6 +36,10 @@ export function crearDetectorCabeza(ajustes = AJUSTES_GESTO) {
   // Se llama una vez por vuelta del loop. Devuelve true SOLO en el instante
   // en que el gesto se completa: fuiste atrás y volviste.
   function actualizar(angulo, delta) {
+    // Sin tiempo transcurrido no hay nada que medir. El primer fotograma llega
+    // con delta = 0 y la calibración hacía 0 ÷ 0: el cero quedaba inválido
+    // (NaN) y el gesto no respondía hasta que la cara salía del cuadro.
+    if (!(delta > 0)) return false;
     if (llegoAtras(angulo, delta)) {
       disparo = angulo;
       return false;
