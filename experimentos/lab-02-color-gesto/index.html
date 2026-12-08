@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Lab 02 · Color con la cabeza</title>
+
+  <!--
+    importmap: igual que en la plantilla, más una entrada nueva:
+    "@mediapipe/tasks-vision" = la librería de Google que detecta caras.
+    Se baja de jsdelivr como Three.js; no se instala nada.
+  -->
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
+    } }
+  </script>
+
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+
+    /*
+      Dos capas una encima de otra, como en un compositor:
+        abajo  → <video>: lo que ve la cámara
+        arriba → <canvas> de Three.js: los lentes, con fondo transparente
+      Ambas ocupan toda la pantalla y se recortan igual (object-fit: cover).
+    */
+    #video, #escena { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #video { object-fit: cover; }
+
+    /*
+      Efecto espejo: scaleX(-1) voltea en horizontal, como la cámara
+      frontal del celular. Se voltean LAS DOS capas, así lo 3D sigue
+      calzando con el video (si volteas solo una, los lentes van al revés).
+    */
+    #video, #escena { transform: scaleX(-1); }
+
+    #hud {
+      position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px;
+      border-radius: 8px; background: rgba(0,0,0,.55); color: #e8e8e8;
+      font: 12px/1.4 system-ui, sans-serif; pointer-events: none; white-space: pre;
+    }
+    #iniciar {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      padding: 14px 22px; border: 0; border-radius: 999px;
+      background: #9FD3E0; color: #111; font: 600 16px system-ui, sans-serif;
+    }
+    #iniciar:disabled { opacity: .5; }
+
+    /* Obturador: círculo blanco con aro, como la app de cámara. Oculto al inicio. */
+    #obturador {
+      position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%);
+      width: 72px; height: 72px; border-radius: 50%; padding: 0;
+      background: #fff; border: 5px solid rgba(255,255,255,.45);
+      background-clip: padding-box; box-shadow: 0 2px 12px rgba(0,0,0,.35);
+    }
+    #obturador:active { transform: translateX(-50%) scale(.9); }
+    /* Destello blanco al tomar la foto (feedback de que "disparó"). */
+    #destello { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+
+    /* Menú de colores: fila de círculos sobre el obturador, como los filtros. */
+    #menu {
+      position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%);
+      display: flex; gap: 16px; padding: 4px;
+    }
+    #menu button {
+      width: 48px; height: 48px; border-radius: 50%; padding: 0;
+      border: 6px solid; box-shadow: 0 2px 8px rgba(0,0,0,.4);
+      transition: transform .15s, outline-color .15s;
+      outline: 3px solid transparent; outline-offset: 2px;
+    }
+    #menu button.activo { outline-color: #fff; transform: scale(1.15); }
+
+    /* Mensaje de ayuda, justo encima del menú para no tapar la cara. */
+    #mensaje {
+      position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%);
+      width: max-content; max-width: 86%; margin: 0; padding: 10px 16px;
+      border-radius: 999px; background: rgba(0,0,0,.6); color: #fff;
+      font: 600 14px/1.3 system-ui, sans-serif; text-align: center; pointer-events: none;
+    }
+    /* "hidden" debe ganar aunque el elemento tenga display propio. */
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <!--
+    playsinline: en iPhone, sin esto el video se abre a pantalla completa
+    en el reproductor del sistema. muted: requisito para que arranque solo.
+  -->
+  <video id="video" playsinline muted></video>
+  <div id="escena"></div>
+  <p id="hud">Toca el botón para encender la cámara</p>
+  <button id="iniciar" disabled>Cargando…</button>
+  <div id="destello"></div>
+  <p id="mensaje" hidden>Inclina la cabeza hacia atrás y vuelve</p>
+  <div id="menu" hidden></div>
+  <button id="obturador" hidden aria-label="Tomar foto"></button>
+  <script type="module" src="main.js?v=6"></script>
+</body>
+</html>
