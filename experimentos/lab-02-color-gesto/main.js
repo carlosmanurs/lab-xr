@@ -228,11 +228,17 @@ sol.shadow.radius = 4;               // suavidad del borde
 // vidrio y camara. Solo cambiamos el "Base Color" de los tres primeros; la
 // rugosidad, el metal y la transparencia quedan como en Blender.
 // El primero es el original del modelo.
+// "etiqueta" = colores de la pestaña de la interfaz (propuesta C). Salen de la
+// misma combinación, pero algo más oscuros o claros para que el texto se lea.
 const COLORES = [
-  { nombre: 'Grafito · Hielo',       montura: '#7A7D82', aro: '#9A9DA2', vidrio: '#9FD3E0' },
-  { nombre: 'Blanco · Lila suave',   montura: '#E9EBF2', aro: '#C9CCD8', vidrio: '#B7A8E8' },
-  { nombre: 'Azul noche · Turquesa', montura: '#26365F', aro: '#5C719F', vidrio: '#4DB6AC' },
-  { nombre: 'Naranja · Azul',        montura: '#F07A2B', aro: '#F5A468', vidrio: '#2F66E0' },
+  { nombre: 'Grafito · Hielo',       montura: '#7A7D82', aro: '#9A9DA2', vidrio: '#9FD3E0',
+    etiqueta: { fondo: '#4A4D52', letra: '#9FD3E0' } },
+  { nombre: 'Blanco · Lila suave',   montura: '#E9EBF2', aro: '#C9CCD8', vidrio: '#B7A8E8',
+    etiqueta: { fondo: '#FFFFFF', letra: '#6A52C4' } },
+  { nombre: 'Azul noche · Turquesa', montura: '#26365F', aro: '#5C719F', vidrio: '#4DB6AC',
+    etiqueta: { fondo: '#26365F', letra: '#5FD0C4' } },
+  { nombre: 'Naranja · Azul',        montura: '#F07A2B', aro: '#F5A468', vidrio: '#2F66E0',
+    etiqueta: { fondo: '#F07A2B', letra: '#0F1F4D' } },
 ];
 
 function pintar(par, indice) {
@@ -369,8 +375,18 @@ prepararDetector()
 // getUserMedia pide permiso para usar la cámara. El navegador SOLO lo permite
 // en HTTPS (o en localhost): por eso para el celular hay que publicar.
 // facingMode 'user' = cámara frontal (la de las selfies).
+// (v8) Si la cámara no abre, decimos qué hacer en palabras normales. El nombre
+// técnico del error queda solo en la consola (F12).
+const avisoError = document.getElementById('error');
+const AVISOS_CAMARA = {
+  NotAllowedError: 'Necesito tu cámara. Actívala en los permisos del navegador y reintenta.',
+  NotFoundError: 'No encontré ninguna cámara en este equipo.',
+};
+const AVISO_GENERAL = 'No pude abrir la cámara. Cierra otras apps que la estén usando y reintenta.';
+
 boton.addEventListener('click', async () => {
   boton.disabled = true;
+  avisoError.hidden = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -379,13 +395,16 @@ boton.addEventListener('click', async () => {
     video.srcObject = stream;
     await video.play();
     boton.remove();
+    document.getElementById('portada').remove();
     aplicarModo(); // muestra el menú, el obturador y el mensaje
     ajustarTamano();
     loop();
   } catch (e) {
     boton.disabled = false;
     boton.textContent = 'Reintentar';
-    hud.textContent = 'Sin cámara: ' + e.name + '\n(¿diste permiso? ¿es https?)';
+    hud.hidden = true; // la pista de "toca el botón" ya no aplica
+    avisoError.textContent = AVISOS_CAMARA[e.name] || AVISO_GENERAL;
+    avisoError.hidden = false;
     console.error(e);
   }
 });
@@ -462,6 +481,10 @@ function loop() {
     cabeza.quaternion.slerp(rotObjetivo, k);
     cabeza.scale.lerp(escObjetivo, k);
   }
+
+  // (v8) Cuánto llevamos sin ver una cara. Si vuelve, el contador va a cero.
+  tiempoSinCara = habiaCara ? 0 : tiempoSinCara + delta;
+  actualizarMensaje();
 
   // ¿Se cumplió el gesto en esta vuelta? → empieza la bajada del par nuevo.
   // El detector avisa cuando ya fuiste atrás Y volviste: ahí cae el par nuevo,
@@ -548,35 +571,118 @@ let yaCambio = false; // el mensaje se muestra hasta tu primer cambio
 
 function marcarCirculo() {
   circulos.forEach((c, i) => c.classList.toggle('activo', i === indiceColor));
+  const { nombre, etiqueta } = COLORES[indiceColor];
+  document.getElementById('nombre-color').textContent = nombre;
+  const pestana = document.getElementById('etiqueta');
+  pestana.textContent = nombre;
+  pestana.style.setProperty('--fondo', etiqueta.fondo);
+  pestana.style.setProperty('--letra', etiqueta.letra);
 }
 marcarCirculo();
 
 // Lo llaman el gesto y el menú.
 function alCambiarColor() {
   yaCambio = true;
-  mensaje.hidden = true;
+  actualizarMensaje();
   marcarCirculo();
 }
 
-// Cada toque FUERA de los botones pasa al siguiente modo, en ciclo:
-//   0. cámara   → menú de colores + obturador (lo que ve cualquier persona)
-//   1. limpio   → no se ve nada (para grabar la pantalla del celular)
-//   2. recuadro → menú + datos de calibración (para nosotros)
-let modo = 0;
+// (v8) Un toque suelto ya no hace nada. Dos modos:
+//   normal → menú de colores + obturador (lo que ve cualquier persona)
+//   limpio → no se ve nada (para grabar la pantalla). Se entra y se sale
+//            MANTENIENDO PRESIONADO 1 segundo fuera de los botones.
+// Los datos de calibración (para nosotros) solo salen si la dirección termina
+// en ?debug
+const DEPURAR = new URLSearchParams(location.search).has('debug');
+const PRESION = { ms: 1000, margen: 12 }; // margen: píxeles que puede temblar el dedo
+let limpio = false;
+let presion = null; // presión en curso: { reloj, x, y }
 
-function aplicarModo() {
-  hud.hidden = modo !== 2;
-  menu.hidden = modo === 1;
-  obturador.hidden = modo === 1;
-  mensaje.hidden = modo === 1 || yaCambio;
+// Qué dice el mensaje en cada momento (null = no mostrar nada).
+const PISTA_GESTO = mensaje.textContent;
+const PISTA_CARA = 'Pon tu cara frente a la cámara';
+const ESPERA_SIN_CARA = 0.6; // segundos: que un fotograma perdido no lo haga parpadear
+let tiempoSinCara = 0;       // segundos seguidos sin ver una cara (lo cuenta el loop)
+
+// (v9) PROPUESTA C, solo con ?diseno=c. Los colores y el botón de foto se MUDAN
+// dentro de la ficha (como reemparentar en Blender: el objeto es el mismo y
+// conserva su función; solo cambia de padre).
+const DISENO_C = new URLSearchParams(location.search).get('diseno') === 'c';
+const ficha = document.getElementById('ficha');
+const ajustes = document.getElementById('ajustes');
+const botonesAjuste = [...ajustes.querySelectorAll('button')];
+
+// Cambia la forma de la ficha: completa · compacta · flotante
+function elegirFicha(tipo) {
+  // "vidrio" es la compacta (mismas piezas) con fondo transparente.
+  document.body.classList.toggle('compacta', tipo === 'compacta' || tipo === 'vidrio');
+  document.body.classList.toggle('vidrio', tipo === 'vidrio');
+  document.body.classList.toggle('flotante', tipo === 'flotante');
+  botonesAjuste.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ficha === tipo)));
+  medirFicha();
 }
 
-window.addEventListener('pointerup', (e) => {
-  if (boton.isConnected) return;             // la cámara aún no arranca
-  if (e.target.closest('button, #menu')) return; // tocar un botón no cambia de modo
-  modo = (modo + 1) % 3;
-  aplicarModo();
+// La cámara ocupa lo que la ficha deja libre (en flotante, todo).
+function medirFicha() {
+  const encima = document.body.matches('.flotante, .vidrio'); // la ficha va sobre la cámara
+  document.body.style.setProperty('--alto-ficha', (encima ? 0 : ficha.offsetHeight) + 'px');
+}
+
+if (DISENO_C) {
+  document.body.classList.add('c');
+  hud.hidden = true; // la portada ya explica qué hacer; sobra la pista de la esquina
+  ficha.insertBefore(menu, ficha.querySelector('.pista'));
+  ficha.insertBefore(obturador, ficha.querySelector('.pista'));
+  botonesAjuste.forEach((b) => b.addEventListener('click', () => elegirFicha(b.dataset.ficha)));
+  // Si cambia el tamaño de la ficha o de la cámara, se recalcula solo.
+  new ResizeObserver(medirFicha).observe(ficha);
+  new ResizeObserver(ajustarTamano).observe(contenedor);
+  elegirFicha('vidrio'); // la elegida por Carlos (2026-12-14)
+}
+
+function actualizarMensaje() {
+  let texto = null;
+  if (!limpio) {
+    if (tiempoSinCara > ESPERA_SIN_CARA) texto = PISTA_CARA;
+    else if (!yaCambio && !DISENO_C) texto = PISTA_GESTO; // en C la pista va en la ficha
+  }
+  mensaje.hidden = texto === null;
+  // Solo escribimos si cambió (así el lector de pantalla no lo repite).
+  if (texto !== null && mensaje.textContent !== texto) mensaje.textContent = texto;
+}
+
+function aplicarModo() {
+  hud.hidden = limpio || !DEPURAR;
+  menu.hidden = limpio;
+  obturador.hidden = limpio;
+  ficha.hidden = !DISENO_C || limpio;
+  ajustes.hidden = !DISENO_C || limpio;
+  if (DISENO_C) medirFicha();
+  actualizarMensaje();
+}
+
+function soltar() {
+  if (presion) clearTimeout(presion.reloj);
+  presion = null;
+}
+
+window.addEventListener('pointerdown', (e) => {
+  soltar();
+  if (boton.isConnected) return;                 // la cámara aún no arranca
+  if (e.target.closest('button, #menu, #ficha')) return; // los botones tienen su propia función
+  presion = {
+    x: e.clientX,
+    y: e.clientY,
+    reloj: setTimeout(() => { limpio = !limpio; presion = null; aplicarModo(); }, PRESION.ms),
+  };
 });
+// Si el dedo se levanta antes de tiempo o se arrastra, se cancela.
+window.addEventListener('pointerup', soltar);
+window.addEventListener('pointercancel', soltar);
+window.addEventListener('pointermove', (e) => {
+  if (presion && Math.hypot(e.clientX - presion.x, e.clientY - presion.y) > PRESION.margen) soltar();
+});
+window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------------------------------------------------------------------------
 // 11. FOTO: juntar las dos capas en una sola imagen

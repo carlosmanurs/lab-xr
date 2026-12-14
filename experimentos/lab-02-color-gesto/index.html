@@ -80,6 +80,101 @@
       border-radius: 999px; background: rgba(0,0,0,.6); color: #fff;
       font: 600 14px/1.3 system-ui, sans-serif; text-align: center; pointer-events: none;
     }
+    /*
+      (v8) Aviso si la cámara no abre: al centro, encima del botón Reintentar.
+      bottom: 50% + 44px = arranca justo por encima del botón centrado.
+    */
+    #error {
+      position: absolute; left: 50%; bottom: calc(50% + 44px); transform: translateX(-50%);
+      width: max-content; max-width: 80%; margin: 0;
+      color: #fff; font: 600 17px/1.4 system-ui, sans-serif; text-align: center;
+    }
+    /*
+      (v8) Mantener presionado cambia de modo: hay que evitar que el celular
+      responda con su propio "seleccionar / copiar" o intente mover la página.
+    */
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+
+    /*
+      (v9) PROPUESTA C "probador de tienda". Solo aplica con ?diseno=c:
+      main.js le pone la clase "c" al <body>. Sin eso, nada de esto se usa.
+      --alto-ficha = cuánto mide la ficha; la cámara ocupa el resto.
+    */
+    #portada, #ficha, #ajustes { display: none; }
+    body.c { position: relative; max-width: 430px; margin: 0 auto; --alto-ficha: 0px; }
+    body.c #video, body.c #escena { height: calc(100% - var(--alto-ficha)); }
+    body.c #portada {
+      display: block; position: absolute; left: 24px; right: 24px; bottom: calc(50% + 44px);
+      margin: 0; color: #d5d8dc; font: 15px/1.45 system-ui, sans-serif; text-align: center;
+    }
+    #portada strong { display: block; margin-bottom: 8px; color: #fff; font-size: 24px; line-height: 1.15; }
+
+    body.c #ficha {
+      display: flex; flex-direction: column; gap: 12px; position: absolute; left: 0; right: 0; bottom: 0;
+      padding: 14px 16px 18px; background: #fff; color: #15171a; font: 14px/1.4 system-ui, sans-serif;
+    }
+    #ficha header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    #ficha header b { font-size: 17px; }
+    #ficha header span, #ficha .pista { color: #555b63; font-size: 13px; }
+    #ficha .pista { margin: 0; text-align: center; }
+    body.c #menu { position: static; transform: none; justify-content: center; }
+    body.c #menu button.activo { outline-color: #15171a; }
+    /* El obturador redondo pasa a ser un botón con texto */
+    body.c #obturador, body.c #obturador:active {
+      position: static; transform: none; width: 100%; height: 48px; flex: none; border: 0;
+      border-radius: 999px; background: #15171a; box-shadow: none; color: #fff; font: 600 16px system-ui, sans-serif;
+    }
+    body.c #obturador::after { content: "Tomar foto"; }
+    body.c #mensaje { top: 64px; bottom: auto; }
+
+    /* COMPACTA: colores y foto en una fila, con la instrucción debajo */
+    body.c.compacta #ficha { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px 10px; } /* 14: aire para el aro del color activo */
+    body.c.compacta #ficha header { display: none; }
+    body.c.compacta #ficha .pista { flex-basis: 100%; } /* ocupa su propia línea */
+    body.c.compacta #menu { gap: 10px; }
+    body.c.compacta #menu button { width: 40px; height: 40px; border-width: 5px; }
+    body.c.compacta #obturador { width: auto; flex: 1; font-size: 14px; }
+
+    /*
+      (v10) PESTAÑA con el nombre del color, solo en la compacta. Sale por
+      encima de la ficha (bottom: 100%) como la pestaña de un archivador; no le
+      quita alto a la cámara. --fondo y --letra los pone main.js según el color.
+    */
+    #etiqueta { display: none; }
+    body.c.compacta #etiqueta {
+      display: block; position: absolute; left: 0; bottom: calc(100% - 1px); height: 32px; min-width: 168px;
+      padding: 0 8px 0 16px; background: var(--fondo); color: var(--letra);
+      font: 700 14px/32px system-ui, sans-serif; white-space: nowrap;
+    }
+    /* La bajada en curva del lado derecho: un trozo extra recortado con una curva */
+    #etiqueta::after {
+      content: ""; position: absolute; left: calc(100% - 1px); top: 0; width: 36px; height: 32px; background: var(--fondo);
+      clip-path: path("M0 0 C 17 0 19 32 36 32 L 0 32 Z");
+    }
+
+    /*
+      (v11) VIDRIO: la compacta, pero la cámara llega hasta abajo y la ficha la
+      deja ver desenfocada (estilo iPhone). backdrop-filter desenfoca lo que hay
+      DETRÁS, como un Gaussian Blur aplicado solo bajo esa capa.
+    */
+    body.c.vidrio #ficha {
+      background: rgba(255,255,255,.62);
+      -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+    }
+    body.c.vidrio #ficha .pista { color: #23262b; }
+
+    /* FLOTANTE: la cámara ocupa todo y la ficha va encima, semitransparente */
+    body.c.flotante #ficha { left: 10px; right: 10px; bottom: 10px; border-radius: 20px; background: rgba(255,255,255,.86); }
+
+    /* Selector de ajustes (solo para elegir; se quita cuando decidas) */
+    body.c #ajustes { display: flex; position: absolute; left: 0; right: 0; top: 12px; justify-content: center; gap: 6px; }
+    #ajustes button {
+      min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px;
+      background: rgba(0,0,0,.55); color: #fff; font: 600 13px system-ui, sans-serif;
+    }
+    #ajustes button[aria-pressed="true"] { background: #9FD3E0; color: #111; }
+    body.c #hud { top: 62px; }
+
     /* "hidden" debe ganar aunque el elemento tenga display propio. */
     [hidden] { display: none !important; }
   </style>
@@ -92,11 +187,27 @@
   <video id="video" playsinline muted></video>
   <div id="escena"></div>
   <p id="hud">Toca el botón para encender la cámara</p>
+  <p id="error" role="alert" hidden></p>
   <button id="iniciar" disabled>Cargando…</button>
   <div id="destello"></div>
-  <p id="mensaje" hidden>Inclina la cabeza hacia atrás y vuelve</p>
+  <p id="mensaje" aria-live="polite" hidden>Inclina la cabeza hacia atrás y vuelve</p>
   <div id="menu" hidden></div>
   <button id="obturador" hidden aria-label="Tomar foto"></button>
-  <script type="module" src="main.js?v=7"></script>
+
+  <!-- (v9) Solo se ven con ?diseno=c -->
+  <p id="portada"><strong>Cambia el color con la cabeza</strong>Usa tu cámara para probarte los lentes. Tu video no sale de tu equipo.</p>
+  <div id="ajustes" hidden>
+    <button data-ficha="completa">Completa</button>
+    <button data-ficha="compacta">Compacta</button>
+    <button data-ficha="vidrio">Vidrio</button>
+    <button data-ficha="flotante">Flotante</button>
+  </div>
+  <section id="ficha" hidden>
+    <div id="etiqueta"></div>
+    <header><b>Lentes AR</b><span id="nombre-color"></span></header>
+    <p class="pista">O inclina la cabeza atrás para cambiar de color</p>
+  </section>
+
+  <script type="module" src="main.js?v=12"></script>
 </body>
 </html>
