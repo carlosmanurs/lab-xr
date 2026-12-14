@@ -37,8 +37,14 @@
     */
     #video, #escena { transform: scaleX(-1); }
 
+    /*
+      (v13) Diseño "vidrio": la cámara ocupa toda la pantalla y abajo va una
+      ficha semitransparente. En pantallas anchas se limita al ancho de un celular.
+    */
+    body { position: relative; max-width: 430px; margin: 0 auto; }
+
     #hud {
-      position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px;
+      position: absolute; left: 12px; top: 64px; margin: 0; padding: 8px 10px;
       border-radius: 8px; background: rgba(0,0,0,.55); color: #e8e8e8;
       font: 12px/1.4 system-ui, sans-serif; pointer-events: none; white-space: pre;
     }
@@ -49,100 +55,61 @@
     }
     #iniciar:disabled { opacity: .5; }
 
-    /* Obturador: círculo blanco con aro, como la app de cámara. Oculto al inicio. */
-    #obturador {
-      position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%);
-      width: 72px; height: 72px; border-radius: 50%; padding: 0;
-      background: #fff; border: 5px solid rgba(255,255,255,.45);
-      background-clip: padding-box; box-shadow: 0 2px 12px rgba(0,0,0,.35);
+    /* Portada y aviso de error: justo encima del botón centrado */
+    #portada, #error {
+      position: absolute; left: 24px; right: 24px; bottom: calc(50% + 44px); margin: 0;
+      font-family: system-ui, sans-serif; text-align: center;
     }
-    #obturador:active { transform: translateX(-50%) scale(.9); }
+    #portada { color: #d5d8dc; font-size: 15px; line-height: 1.45; }
+    #portada strong { display: block; margin-bottom: 8px; color: #fff; font-size: 24px; line-height: 1.15; }
+    #error { color: #fff; font-size: 17px; font-weight: 600; line-height: 1.4; }
+    #error:not([hidden]) ~ #portada { display: none; } /* el error reemplaza a la portada */
+
     /* Destello blanco al tomar la foto (feedback de que "disparó"). */
     #destello { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
 
-    /* Menú de colores: fila de círculos sobre el obturador, como los filtros. */
-    #menu {
-      position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%);
-      display: flex; gap: 16px; padding: 4px;
-    }
-    #menu button {
-      width: 48px; height: 48px; border-radius: 50%; padding: 0;
-      border: 6px solid; box-shadow: 0 2px 8px rgba(0,0,0,.4);
-      transition: transform .15s, outline-color .15s;
-      outline: 3px solid transparent; outline-offset: 2px;
-    }
-    #menu button.activo { outline-color: #fff; transform: scale(1.15); }
-
-    /* Mensaje de ayuda, justo encima del menú para no tapar la cara. */
+    /* Aviso de "no veo tu cara", arriba para no tapar nada */
     #mensaje {
-      position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%);
+      position: absolute; left: 50%; top: 16px; transform: translateX(-50%);
       width: max-content; max-width: 86%; margin: 0; padding: 10px 16px;
       border-radius: 999px; background: rgba(0,0,0,.6); color: #fff;
       font: 600 14px/1.3 system-ui, sans-serif; text-align: center; pointer-events: none;
     }
-    /*
-      (v8) Aviso si la cámara no abre: al centro, encima del botón Reintentar.
-      bottom: 50% + 44px = arranca justo por encima del botón centrado.
-    */
-    #error {
-      position: absolute; left: 50%; bottom: calc(50% + 44px); transform: translateX(-50%);
-      width: max-content; max-width: 80%; margin: 0;
-      color: #fff; font: 600 17px/1.4 system-ui, sans-serif; text-align: center;
-    }
-    /*
-      (v8) Mantener presionado cambia de modo: hay que evitar que el celular
-      responda con su propio "seleccionar / copiar" o intente mover la página.
-    */
-    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 
     /*
-      (v9) PROPUESTA C "probador de tienda". Solo aplica con ?diseno=c:
-      main.js le pone la clase "c" al <body>. Sin eso, nada de esto se usa.
-      --alto-ficha = cuánto mide la ficha; la cámara ocupa el resto.
+      La ficha. backdrop-filter desenfoca lo que hay DETRÁS, como un Gaussian
+      Blur aplicado solo bajo esa capa.
     */
-    #portada, #ficha, #ajustes { display: none; }
-    body.c { position: relative; max-width: 430px; margin: 0 auto; --alto-ficha: 0px; }
-    body.c #video, body.c #escena { height: calc(100% - var(--alto-ficha)); }
-    body.c #portada {
-      display: block; position: absolute; left: 24px; right: 24px; bottom: calc(50% + 44px);
-      margin: 0; color: #d5d8dc; font: 15px/1.45 system-ui, sans-serif; text-align: center;
+    #ficha {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px 10px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      background: rgba(255,255,255,.62); color: #15171a;
+      -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+      font: 14px/1.4 system-ui, sans-serif;
     }
-    #portada strong { display: block; margin-bottom: 8px; color: #fff; font-size: 24px; line-height: 1.15; }
+    #ficha .pista { flex-basis: 100%; margin: 0; text-align: center; font-size: 13px; color: #23262b; }
 
-    body.c #ficha {
-      display: flex; flex-direction: column; gap: 12px; position: absolute; left: 0; right: 0; bottom: 0;
-      padding: 14px 16px 18px; background: #fff; color: #15171a; font: 14px/1.4 system-ui, sans-serif;
+    #menu { display: flex; gap: 10px; padding: 4px; }
+    #menu button {
+      width: 40px; height: 40px; border-radius: 50%; padding: 0;
+      border: 5px solid; box-shadow: 0 2px 8px rgba(0,0,0,.4);
+      transition: transform .15s, outline-color .15s;
+      outline: 3px solid transparent; outline-offset: 2px;
     }
-    #ficha header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-    #ficha header b { font-size: 17px; }
-    #ficha header span, #ficha .pista { color: #555b63; font-size: 13px; }
-    #ficha .pista { margin: 0; text-align: center; }
-    body.c #menu { position: static; transform: none; justify-content: center; }
-    body.c #menu button.activo { outline-color: #15171a; }
-    /* El obturador redondo pasa a ser un botón con texto */
-    body.c #obturador, body.c #obturador:active {
-      position: static; transform: none; width: 100%; height: 48px; flex: none; border: 0;
-      border-radius: 999px; background: #15171a; box-shadow: none; color: #fff; font: 600 16px system-ui, sans-serif;
-    }
-    body.c #obturador::after { content: "Tomar foto"; }
-    body.c #mensaje { top: 64px; bottom: auto; }
+    #menu button.activo { outline-color: #15171a; transform: scale(1.15); }
 
-    /* COMPACTA: colores y foto en una fila, con la instrucción debajo */
-    body.c.compacta #ficha { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px 10px; } /* 14: aire para el aro del color activo */
-    body.c.compacta #ficha header { display: none; }
-    body.c.compacta #ficha .pista { flex-basis: 100%; } /* ocupa su propia línea */
-    body.c.compacta #menu { gap: 10px; }
-    body.c.compacta #menu button { width: 40px; height: 40px; border-width: 5px; }
-    body.c.compacta #obturador { width: auto; flex: 1; font-size: 14px; }
+    #obturador {
+      flex: 1; height: 48px; padding: 0; border: 0; border-radius: 999px;
+      background: #15171a; color: #fff; font: 600 14px system-ui, sans-serif;
+    }
+    #obturador:active { transform: scale(.96); }
 
     /*
-      (v10) PESTAÑA con el nombre del color, solo en la compacta. Sale por
-      encima de la ficha (bottom: 100%) como la pestaña de un archivador; no le
-      quita alto a la cámara. --fondo y --letra los pone main.js según el color.
+      PESTAÑA con el nombre del color. Sale por encima de la ficha como la de un
+      archivador. --fondo y --letra los pone main.js según el color.
     */
-    #etiqueta { display: none; }
-    body.c.compacta #etiqueta {
-      display: block; position: absolute; left: 0; bottom: calc(100% - 1px); height: 32px; min-width: 168px;
+    #etiqueta {
+      position: absolute; left: 0; bottom: calc(100% - 1px); height: 32px; min-width: 168px;
       padding: 0 8px 0 16px; background: var(--fondo); color: var(--letra);
       font: 700 14px/32px system-ui, sans-serif; white-space: nowrap;
     }
@@ -153,27 +120,10 @@
     }
 
     /*
-      (v11) VIDRIO: la compacta, pero la cámara llega hasta abajo y la ficha la
-      deja ver desenfocada (estilo iPhone). backdrop-filter desenfoca lo que hay
-      DETRÁS, como un Gaussian Blur aplicado solo bajo esa capa.
+      Mantener presionado limpia la pantalla: hay que evitar que el celular
+      responda con su propio "seleccionar / copiar" o intente mover la página.
     */
-    body.c.vidrio #ficha {
-      background: rgba(255,255,255,.62);
-      -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
-    }
-    body.c.vidrio #ficha .pista { color: #23262b; }
-
-    /* FLOTANTE: la cámara ocupa todo y la ficha va encima, semitransparente */
-    body.c.flotante #ficha { left: 10px; right: 10px; bottom: 10px; border-radius: 20px; background: rgba(255,255,255,.86); }
-
-    /* Selector de ajustes (solo para elegir; se quita cuando decidas) */
-    body.c #ajustes { display: flex; position: absolute; left: 0; right: 0; top: 12px; justify-content: center; gap: 6px; }
-    #ajustes button {
-      min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px;
-      background: rgba(0,0,0,.55); color: #fff; font: 600 13px system-ui, sans-serif;
-    }
-    #ajustes button[aria-pressed="true"] { background: #9FD3E0; color: #111; }
-    body.c #hud { top: 62px; }
+    body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 
     /* "hidden" debe ganar aunque el elemento tenga display propio. */
     [hidden] { display: none !important; }
@@ -186,28 +136,19 @@
   -->
   <video id="video" playsinline muted></video>
   <div id="escena"></div>
-  <p id="hud">Toca el botón para encender la cámara</p>
+  <p id="hud" hidden></p>
   <p id="error" role="alert" hidden></p>
   <button id="iniciar" disabled>Cargando…</button>
-  <div id="destello"></div>
-  <p id="mensaje" aria-live="polite" hidden>Inclina la cabeza hacia atrás y vuelve</p>
-  <div id="menu" hidden></div>
-  <button id="obturador" hidden aria-label="Tomar foto"></button>
-
-  <!-- (v9) Solo se ven con ?diseno=c -->
   <p id="portada"><strong>Cambia el color con la cabeza</strong>Usa tu cámara para probarte los lentes. Tu video no sale de tu equipo.</p>
-  <div id="ajustes" hidden>
-    <button data-ficha="completa">Completa</button>
-    <button data-ficha="compacta">Compacta</button>
-    <button data-ficha="vidrio">Vidrio</button>
-    <button data-ficha="flotante">Flotante</button>
-  </div>
+  <div id="destello"></div>
+  <p id="mensaje" aria-live="polite" hidden></p>
   <section id="ficha" hidden>
     <div id="etiqueta"></div>
-    <header><b>Lentes AR</b><span id="nombre-color"></span></header>
+    <div id="menu"></div>
+    <button id="obturador">Tomar foto</button>
     <p class="pista">O inclina la cabeza atrás para cambiar de color</p>
   </section>
 
-  <script type="module" src="main.js?v=12"></script>
+  <script type="module" src="main.js?v=13"></script>
 </body>
 </html>

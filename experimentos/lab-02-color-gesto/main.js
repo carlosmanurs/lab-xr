@@ -402,7 +402,7 @@ boton.addEventListener('click', async () => {
   } catch (e) {
     boton.disabled = false;
     boton.textContent = 'Reintentar';
-    hud.hidden = true; // la pista de "toca el botón" ya no aplica
+    document.getElementById('portada').hidden = true;
     avisoError.textContent = AVISOS_CAMARA[e.name] || AVISO_GENERAL;
     avisoError.hidden = false;
     console.error(e);
@@ -567,12 +567,9 @@ const circulos = COLORES.map((color, indice) => {
   return circulo;
 });
 
-let yaCambio = false; // el mensaje se muestra hasta tu primer cambio
-
 function marcarCirculo() {
   circulos.forEach((c, i) => c.classList.toggle('activo', i === indiceColor));
   const { nombre, etiqueta } = COLORES[indiceColor];
-  document.getElementById('nombre-color').textContent = nombre;
   const pestana = document.getElementById('etiqueta');
   pestana.textContent = nombre;
   pestana.style.setProperty('--fondo', etiqueta.fondo);
@@ -582,13 +579,11 @@ marcarCirculo();
 
 // Lo llaman el gesto y el menú.
 function alCambiarColor() {
-  yaCambio = true;
-  actualizarMensaje();
   marcarCirculo();
 }
 
 // (v8) Un toque suelto ya no hace nada. Dos modos:
-//   normal → menú de colores + obturador (lo que ve cualquier persona)
+//   normal → ficha con colores y foto (lo que ve cualquier persona)
 //   limpio → no se ve nada (para grabar la pantalla). Se entra y se sale
 //            MANTENIENDO PRESIONADO 1 segundo fuera de los botones.
 // Los datos de calibración (para nosotros) solo salen si la dirección termina
@@ -598,66 +593,21 @@ const PRESION = { ms: 1000, margen: 12 }; // margen: píxeles que puede temblar 
 let limpio = false;
 let presion = null; // presión en curso: { reloj, x, y }
 
-// Qué dice el mensaje en cada momento (null = no mostrar nada).
-const PISTA_GESTO = mensaje.textContent;
+// Arriba solo aparece un aviso cuando no se ve tu cara. La instrucción del gesto
+// vive fija en la ficha.
 const PISTA_CARA = 'Pon tu cara frente a la cámara';
 const ESPERA_SIN_CARA = 0.6; // segundos: que un fotograma perdido no lo haga parpadear
 let tiempoSinCara = 0;       // segundos seguidos sin ver una cara (lo cuenta el loop)
-
-// (v9) PROPUESTA C, solo con ?diseno=c. Los colores y el botón de foto se MUDAN
-// dentro de la ficha (como reemparentar en Blender: el objeto es el mismo y
-// conserva su función; solo cambia de padre).
-const DISENO_C = new URLSearchParams(location.search).get('diseno') === 'c';
 const ficha = document.getElementById('ficha');
-const ajustes = document.getElementById('ajustes');
-const botonesAjuste = [...ajustes.querySelectorAll('button')];
-
-// Cambia la forma de la ficha: completa · compacta · flotante
-function elegirFicha(tipo) {
-  // "vidrio" es la compacta (mismas piezas) con fondo transparente.
-  document.body.classList.toggle('compacta', tipo === 'compacta' || tipo === 'vidrio');
-  document.body.classList.toggle('vidrio', tipo === 'vidrio');
-  document.body.classList.toggle('flotante', tipo === 'flotante');
-  botonesAjuste.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ficha === tipo)));
-  medirFicha();
-}
-
-// La cámara ocupa lo que la ficha deja libre (en flotante, todo).
-function medirFicha() {
-  const encima = document.body.matches('.flotante, .vidrio'); // la ficha va sobre la cámara
-  document.body.style.setProperty('--alto-ficha', (encima ? 0 : ficha.offsetHeight) + 'px');
-}
-
-if (DISENO_C) {
-  document.body.classList.add('c');
-  hud.hidden = true; // la portada ya explica qué hacer; sobra la pista de la esquina
-  ficha.insertBefore(menu, ficha.querySelector('.pista'));
-  ficha.insertBefore(obturador, ficha.querySelector('.pista'));
-  botonesAjuste.forEach((b) => b.addEventListener('click', () => elegirFicha(b.dataset.ficha)));
-  // Si cambia el tamaño de la ficha o de la cámara, se recalcula solo.
-  new ResizeObserver(medirFicha).observe(ficha);
-  new ResizeObserver(ajustarTamano).observe(contenedor);
-  elegirFicha('vidrio'); // la elegida por Carlos (2026-12-14)
-}
+mensaje.textContent = PISTA_CARA;
 
 function actualizarMensaje() {
-  let texto = null;
-  if (!limpio) {
-    if (tiempoSinCara > ESPERA_SIN_CARA) texto = PISTA_CARA;
-    else if (!yaCambio && !DISENO_C) texto = PISTA_GESTO; // en C la pista va en la ficha
-  }
-  mensaje.hidden = texto === null;
-  // Solo escribimos si cambió (así el lector de pantalla no lo repite).
-  if (texto !== null && mensaje.textContent !== texto) mensaje.textContent = texto;
+  mensaje.hidden = limpio || tiempoSinCara <= ESPERA_SIN_CARA;
 }
 
 function aplicarModo() {
   hud.hidden = limpio || !DEPURAR;
-  menu.hidden = limpio;
-  obturador.hidden = limpio;
-  ficha.hidden = !DISENO_C || limpio;
-  ajustes.hidden = !DISENO_C || limpio;
-  if (DISENO_C) medirFicha();
+  ficha.hidden = limpio;
   actualizarMensaje();
 }
 
@@ -669,7 +619,7 @@ function soltar() {
 window.addEventListener('pointerdown', (e) => {
   soltar();
   if (boton.isConnected) return;                 // la cámara aún no arranca
-  if (e.target.closest('button, #menu, #ficha')) return; // los botones tienen su propia función
+  if (e.target.closest('button, #ficha')) return; // los botones tienen su propia función
   presion = {
     x: e.clientX,
     y: e.clientY,
