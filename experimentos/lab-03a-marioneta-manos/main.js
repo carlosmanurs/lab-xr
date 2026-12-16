@@ -1,9 +1,11 @@
 // main.js · Lab 3A: un muñeco que se controla con gestos
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { crearPersonaje } from './personaje.js?v=1';
+import { crearPersonaje } from './personaje.js?v=3';
 import { crearDetector, leerMano, leerMano3D } from './mano.js?v=1';
-import { crearGestos } from './gestos.js?v=1';
+import { crearGestos } from './gestos.js?v=3';
+import { dibujarHilos } from './hilos.js?v=3';
+import { moverBrazo } from './menique.js?v=3';
 
 const MIRADA = 0.5; // 0 = de frente · positivo = gira hacia la derecha · negativo = izquierda
 const hud = document.getElementById('hud');
@@ -91,6 +93,8 @@ function loop() {
     personaje.actualizar(delta);
   }
   renderer.render(escena, camara);
+  dibujarHilos(leerMano(video), personaje, camara, video, delta);
+  moverBrazo(personaje, gestos, video, delta);
   const medio = Math.floor(reloj.elapsedTime * 2);
   if (medio !== ultimoAviso && personaje) {
     ultimoAviso = medio;

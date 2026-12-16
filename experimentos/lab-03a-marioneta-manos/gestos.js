@@ -18,10 +18,14 @@ function doblez(p, n) {
 }
 
 // Qué forma tiene la mano en este fotograma
+let estabaAbierta = false;
 function formaDe(mano) {
   const [indice, medio, anular, menique] = NUDILLOS.map((n) => doblez(mano, n));
   const estirados = [indice, medio, anular, menique].filter((g) => g < 45).length;
-  if (indice < 45 && medio < 45 && estirados >= 3) return { forma: 'abierta' };
+  // Para abrirse hay que estirar la mano. Una vez abierta, sigue abierta mientras dobles
+  // cualquier dedo: solo se cierra cuando doblas el anular Y el meñique (como al caminar o hacer puño)
+  estabaAbierta = estabaAbierta ? anular < 75 || menique < 75 : indice < 45 && medio < 45 && estirados >= 3;
+  if (estabaAbierta) return { forma: 'abierta' };
   if (indice > 92 && medio > 100) return { forma: 'puño' };
   return { forma: 'dedos', diferencia: indice - medio };
 }

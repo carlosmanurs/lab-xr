@@ -106,7 +106,8 @@ export async function crearPersonaje(escena, modelo) {
 
     const arribaCabeza = huesos.HeadTop_End ? direccion('Head', 'HeadTop_End') : direccion('Neck', 'Head');
     arribaCabeza.lerp(Y, 0.6).normalize();   // la cabeza es grande: que se incline menos y se vea la cara
-    cabeza.position.copy(cuello).addScaledVector(arribaCabeza, CABEZA);
+    const ladeo = grupo.userData.cabeza?.v ?? 0; // tu dedo medio
+    arribaCabeza.applyAxisAngle(new THREE.Vector3(0, 0, 1), -ladeo * 0.55);    cabeza.position.copy(cuello).addScaledVector(arribaCabeza, CABEZA);
     orientar(cabeza, hombros, arribaCabeza);
 
     // Punto del torso (medido desde el cuello) llevado a su posición actual
@@ -115,16 +116,33 @@ export async function crearPersonaje(escena, modelo) {
     for (const l of lados) {
       const h = l.hueso;
       const hombro = enTorso(l.x * 0.128, -0.075);
-      const codo = hombro.clone().addScaledVector(direccion(h + 'Arm', h + 'ForeArm'), BRAZO);
-      const antebrazo = direccion(h + 'ForeArm', h + 'Hand');
+      let brazo = direccion(h + 'Arm', h + 'ForeArm');
+      let antebrazo = direccion(h + 'ForeArm', h + 'Hand');
+      const sube = grupo.userData.brazos?.[l.x] ?? 0; // 0 = manda Mixamo, 1 = manda tu meñique
+      if (sube > 0.001) {
+        const levantar = (d, x, y) => d.applyQuaternion(new THREE.Quaternion().slerp(
+          new THREE.Quaternion().setFromUnitVectors(d, new THREE.Vector3(x, y, 0).normalize()), sube));
+        brazo = levantar(brazo, l.x * 0.8, 0.6);
+        antebrazo = levantar(antebrazo, l.x * 0.2, 1);
+      }
+      const codo = hombro.clone().addScaledVector(brazo, BRAZO);
       const muneca = codo.clone().addScaledVector(antebrazo, BRAZO);
       dibujar(l.brazo, hombro, codo, muneca);
       l.mano.position.copy(muneca);
       l.mano.quaternion.setFromUnitVectors(ABAJO, antebrazo);
 
       const ingle = enTorso(l.x * 0.062, -TORSO);
-      const rodilla = ingle.clone().addScaledVector(direccion(h + 'UpLeg', h + 'Leg'), PIERNA);
-      const tobillo = rodilla.clone().addScaledVector(direccion(h + 'Leg', h + 'Foot'), PIERNA);
+      let muslo = direccion(h + 'UpLeg', h + 'Leg');
+      let canilla = direccion(h + 'Leg', h + 'Foot');
+      const patea = grupo.userData.piernas?.[l.x] ?? 0; // tu índice o tu anular
+      if (patea > 0.001) {
+        const levantar = (d, x, y) => d.applyQuaternion(new THREE.Quaternion().slerp(
+          new THREE.Quaternion().setFromUnitVectors(d, new THREE.Vector3(x, y, 0).normalize()), patea));
+        muslo = levantar(muslo, l.x * 0.9, -0.3);
+        canilla = levantar(canilla, l.x * 0.15, -1);
+      }
+      const rodilla = ingle.clone().addScaledVector(muslo, PIERNA);
+      const tobillo = rodilla.clone().addScaledVector(canilla, PIERNA);
       dibujar(l.pierna, ingle, rodilla, tobillo);
       l.pie.position.copy(tobillo);
       // El pie mira hacia la punta del pie, un poco abierto para que se lea de frente
