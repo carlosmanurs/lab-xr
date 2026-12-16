@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport: le dice al celular que use su ancho real (sin esto lo muestra "alejado") -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Lab 03A · Un muñeco que controlas con la mano</title>
+
+  <!--
+    importmap = un "diccionario" de direcciones. Así en main.js escribimos
+    `import * as THREE from 'three'` y el navegador sabe de dónde bajarlo.
+    Es el mismo método (Three.js 0.160 desde jsdelivr) que usamos en la pieza
+    de kinetic typography: sin npm, sin instalar nada.
+    "three/addons/" da acceso a extras como GLTFLoader (el que lee .glb).
+  -->
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
+    } }
+  </script>
+
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1d22; }
+    canvas { display: block; }
+    /* touch-action: none = el dedo NO desliza la página; lo usamos nosotros para rotar */
+    #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    #escena { position: absolute; inset: 0; touch-action: none; }
+    #hud {
+      position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px;
+      border-radius: 8px; background: rgba(0,0,0,.55); color: #e8e8e8;
+      font: 12px/1.4 system-ui, sans-serif; pointer-events: none; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <video id="video" playsinline muted autoplay></video>
+  <div id="escena"></div>
+  <p id="hud">Cargando…</p>
+  <script type="module" src="main.js?v=1"></script>
+</body>
+</html>
