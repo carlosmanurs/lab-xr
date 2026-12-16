@@ -70,8 +70,9 @@ function ajustarTamano() {
   renderer.setSize(w, h);
   camara.aspect = w / h;
   camara.updateProjectionMatrix();
-  camara.position.set(0, 0.9, Math.max(2.4, 1.6 / camara.aspect));
-  camara.lookAt(0, 0.5, 0);
+  const bajar = camara.aspect < 1 ? 0.6 : 0; // en vertical, el muñeco baja para no tapar la cara
+  camara.position.set(0, 0.9 + bajar, Math.max(2.4, 1.6 / camara.aspect));
+  camara.lookAt(0, 0.5 + bajar, 0);
 }
 window.addEventListener('resize', ajustarTamano);
 ajustarTamano();
